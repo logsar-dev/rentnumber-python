@@ -6,7 +6,7 @@ A small Python client for the [RentNumber](https://rentnumber.net) API. Rent a p
 - Handles the price cap, the polling and the cancel on timeout for you
 - Full API reference: https://rentnumber.net/api-docs
 
-RentNumber has numbers from 170+ countries for nearly 3,000 services. This client is made by RentNumber.
+RentNumber has numbers from 170 countries for nearly 3,000 services. This client is made by RentNumber.
 
 ## Install
 
@@ -46,7 +46,9 @@ from rentnumber import RentNumber, Timeout
 
 rn = RentNumber(api_key=os.environ["RENTNUMBER_API_KEY"])
 
-row = rn.cheapest("whatsapp")  # cheapest number in stock, or None
+row = rn.cheapest("whatsapp")  # lowest price the API returned, or None
+if row is None:
+    raise SystemExit("No WhatsApp numbers in stock right now.")
 rental = rn.rent(row["id"], max_price=row["final_price"])
 print("Enter this number in WhatsApp:", rental["phone"])
 
@@ -56,10 +58,11 @@ except Timeout as e:
     print("No code arrived. Refunded:", e.refunded)
 ```
 
-To choose the country yourself, pass a `country_id` from `rn.countries()`:
+To choose the country yourself, look up its `id` and pass it as `country_id`:
 
 ```python
-row = rn.cheapest("telegram", country_id=1)
+uk = next(c for c in rn.countries() if c["iso_code"] == "GB")
+row = rn.cheapest("telegram", country_id=uk["id"])
 ```
 
 ## What the client covers
@@ -71,7 +74,7 @@ row = rn.cheapest("telegram", country_id=1)
 | `deposit_methods()` | `GET /deposits/methods` |
 | `services()`, `countries()` | `GET /services`, `GET /countries` |
 | `prices(slug, country_id=None)` | `GET /services/{slug}/prices` |
-| `cheapest(slug, country_id=None)` | the same prices, short-term and in stock only |
+| `cheapest(slug, country_id=None)` | the lowest of those prices, skipping long-term and out-of-stock rows |
 | `rent(pricing_id, max_price=None)` | `POST /rent` |
 | `rental(id)`, `rentals()` | `GET /rental/{id}`, `GET /rentals` |
 | `wait_for_code(id, timeout=300)` | polls `GET /rental/{id}` |

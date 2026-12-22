@@ -114,10 +114,14 @@ class RentNumber:
         return rows
 
     def cheapest(self, service_slug, country_id=None, in_stock=True):
-        """The cheapest short-term price row, optionally only rows with stock."""
+        """The lowest price among the rows prices() returns, skipping long-term ones.
+
+        Rows with stock 0 are skipped too, unless in_stock is False. A stock of
+        None means the supplier doesn't report a figure, so those rows stay in.
+        """
         rows = [
             r for r in self.prices(service_slug, country_id)
-            if r.get("rental_type") in ("short", "both")
+            if r.get("rental_type") != "long"  # the live API can leave rental_type out
             and (not in_stock or r.get("stock") is None or r["stock"] > 0)
         ]
         return min(rows, key=lambda r: r["final_price"]) if rows else None

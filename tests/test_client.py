@@ -73,6 +73,13 @@ class ClientTest(unittest.TestCase):
         row = self.rn.cheapest("whatsapp")
         self.assertEqual((row["id"], row["final_price"]), (5, 300.0))
 
+    def test_cheapest_when_the_api_leaves_out_rental_type(self):
+        rows = [{k: v for k, v in dict(ROW, id=i, final_price=p, stock=s).items() if k != "rental_type"}
+                for i, p, s in [(1, "900.00", None), (2, "400.00", 158), (3, "600.00", 151), (4, "100.00", 0)]]
+        rows.append(dict(ROW, id=5, final_price="50.00", rental_type="long"))
+        self.route("GET", "/services/whatsapp/prices", (200, {"success": True, "data": rows}))
+        self.assertEqual(self.rn.cheapest("whatsapp")["id"], 2)
+
     def test_country_filter(self):
         self.route("GET", "/services/whatsapp/prices?country_id=1", (200, {"success": True, "data": []}))
         self.assertIsNone(self.rn.cheapest("whatsapp", country_id=1))
