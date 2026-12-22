@@ -69,20 +69,35 @@ class ClientTest(unittest.TestCase):
             RentNumber("good", base_url="http://127.0.0.1:9", min_interval=0).balance()
 
     def test_cheapest_skips_long_term_and_empty(self):
-        self.route("GET", "/services/whatsapp/prices", (200, {"success": True, "data": PRICES}))
-        row = self.rn.cheapest("whatsapp")
+        self.route("GET", "/services/whatsapp/prices?country_id=1", (200, {"success": True, "data": PRICES}))
+        row = self.rn.cheapest("whatsapp", 1)
         self.assertEqual((row["id"], row["final_price"]), (5, 300.0))
 
     def test_cheapest_when_the_api_leaves_out_rental_type(self):
         rows = [{k: v for k, v in dict(ROW, id=i, final_price=p, stock=s).items() if k != "rental_type"}
                 for i, p, s in [(1, "900.00", None), (2, "400.00", 158), (3, "600.00", 151), (4, "100.00", 0)]]
         rows.append(dict(ROW, id=5, final_price="50.00", rental_type="long"))
-        self.route("GET", "/services/whatsapp/prices", (200, {"success": True, "data": rows}))
-        self.assertEqual(self.rn.cheapest("whatsapp")["id"], 2)
+        self.route("GET", "/services/whatsapp/prices?country_id=1", (200, {"success": True, "data": rows}))
+        self.assertEqual(self.rn.cheapest("whatsapp", 1)["id"], 2)
 
-    def test_country_filter(self):
+    def test_country_by_code_or_name_is_fetched_once(self):
+        self.route("GET", "/countries", (200, {"success": True, "data": [
+            {"id": 7, "iso_code": "US", "name": "United States", "flag": ""},
+            {"id": 9, "iso_code": "GB", "name": "United Kingdom", "flag": ""}]}))
+        self.route("GET", "/services/whatsapp/prices?country_id=9", (200, {"success": True, "data": PRICES}))
+        self.assertEqual(self.rn.cheapest("whatsapp", "gb")["id"], 5)
+        self.assertEqual(self.rn.country("United Kingdom")["id"], 9)
+        self.assertEqual([c[1] for c in self.server.calls].count("/api/v1/countries"), 1)
+        with self.assertRaises(ValueError):
+            self.rn.country("Atlantis")
+
+    def test_cheapest_needs_a_country(self):
+        with self.assertRaises(TypeError):
+            self.rn.cheapest("whatsapp")
+
+    def test_no_stock_in_a_country(self):
         self.route("GET", "/services/whatsapp/prices?country_id=1", (200, {"success": True, "data": []}))
-        self.assertIsNone(self.rn.cheapest("whatsapp", country_id=1))
+        self.assertIsNone(self.rn.cheapest("whatsapp", 1))
 
     def test_rent_sends_cap(self):
         self.route("POST", "/rent", (200, WAITING))

@@ -46,6 +46,7 @@ class RentNumber:
         # The docs ask for about two requests a second at most.
         self.min_interval = min_interval
         self._last_call = 0.0
+        self._countries = None
 
     # ---------- low level ----------
     def _request(self, method, path, params=None, body=None):
@@ -104,8 +105,25 @@ class RentNumber:
     def countries(self):
         return self._request("GET", "/countries")["data"]
 
+    def country(self, code_or_name):
+        """Look up a country by ISO code ("GB") or name ("United Kingdom").
+
+        The country list is fetched once and then remembered.
+        """
+        if self._countries is None:
+            self._countries = self.countries()
+        wanted = code_or_name.strip().lower()
+        for c in self._countries:
+            if wanted in ((c.get("iso_code") or "").lower(), (c.get("name") or "").lower()):
+                return c
+        raise ValueError("no country called %r" % code_or_name)
+
     def prices(self, service_slug, country_id=None):
-        """Price rows for a service. Each row's `id` is the pricing_id for rent()."""
+        """Price rows for a service. Each row's `id` is the pricing_id for rent().
+
+        Pass country_id. Without it the API returns only a few rows and leaves
+        out most countries, often the cheaper ones.
+        """
         path = "/services/%s/prices" % urllib.parse.quote(service_slug)
         rows = self._request("GET", path, {"country_id": country_id})["data"]
         for row in rows:
@@ -113,12 +131,16 @@ class RentNumber:
             row["final_price"] = float(row["final_price"])
         return rows
 
-    def cheapest(self, service_slug, country_id=None, in_stock=True):
-        """The lowest price among the rows prices() returns, skipping long-term ones.
+    def cheapest(self, service_slug, country, in_stock=True):
+        """The lowest-priced row for a service in one country, or None.
 
-        Rows with stock 0 are skipped too, unless in_stock is False. A stock of
-        None means the supplier doesn't report a figure, so those rows stay in.
+        `country` is an ISO code ("GB"), a name or a numeric country id. It is
+        required because the API doesn't compare all countries in one call.
+        Long-term rows are skipped, and so are rows with stock 0 unless in_stock
+        is False. A stock of None means the supplier reports no figure, so those
+        rows stay in.
         """
+        country_id = country if isinstance(country, int) else self.country(country)["id"]
         rows = [
             r for r in self.prices(service_slug, country_id)
             if r.get("rental_type") != "long"  # the live API can leave rental_type out

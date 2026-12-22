@@ -34,7 +34,7 @@ cd rentnumber-python
 python example.py --check
 ```
 
-This reads your balance and the current WhatsApp prices. It rents nothing.
+This reads your balance and the current WhatsApp price for a UK number. It rents nothing. For another app and country, use `python example.py --check telegram CA`.
 
 ## Receive a WhatsApp code
 
@@ -46,9 +46,9 @@ from rentnumber import RentNumber, Timeout
 
 rn = RentNumber(api_key=os.environ["RENTNUMBER_API_KEY"])
 
-row = rn.cheapest("whatsapp")  # lowest price the API returned, or None
+row = rn.cheapest("whatsapp", "GB")  # lowest UK price with stock, or None
 if row is None:
-    raise SystemExit("No WhatsApp numbers in stock right now.")
+    raise SystemExit("No UK WhatsApp numbers in stock right now.")
 rental = rn.rent(row["id"], max_price=row["final_price"])
 print("Enter this number in WhatsApp:", rental["phone"])
 
@@ -58,11 +58,12 @@ except Timeout as e:
     print("No code arrived. Refunded:", e.refunded)
 ```
 
-To choose the country yourself, look up its `id` and pass it as `country_id`:
+The country can be an ISO code, a name or an `id` from `rn.countries()`. To see every option in one country, not only the cheapest:
 
 ```python
-uk = next(c for c in rn.countries() if c["iso_code"] == "GB")
-row = rn.cheapest("telegram", country_id=uk["id"])
+uk = rn.country("GB")
+for row in rn.prices("telegram", uk["id"]):
+    print(row["provider_name"], row["final_price"], row["stock"])
 ```
 
 ## What the client covers
@@ -73,8 +74,9 @@ row = rn.cheapest("telegram", country_id=uk["id"])
 | `transactions(limit, offset)` | `GET /transactions` |
 | `deposit_methods()` | `GET /deposits/methods` |
 | `services()`, `countries()` | `GET /services`, `GET /countries` |
+| `country(code_or_name)` | one entry from `GET /countries` |
 | `prices(slug, country_id=None)` | `GET /services/{slug}/prices` |
-| `cheapest(slug, country_id=None)` | the lowest of those prices, skipping long-term and out-of-stock rows |
+| `cheapest(slug, country)` | the lowest of those prices in one country, skipping long-term and out-of-stock rows |
 | `rent(pricing_id, max_price=None)` | `POST /rent` |
 | `rental(id)`, `rentals()` | `GET /rental/{id}`, `GET /rentals` |
 | `wait_for_code(id, timeout=300)` | polls `GET /rental/{id}` |
@@ -91,6 +93,7 @@ Account sign-up, starting a deposit and temporary email addresses are in the [AP
 ## Things worth knowing
 
 - **Prices are live.** A `pricing_id` isn't a locked quote. Pass `max_price` (in Naira) and the API refuses with HTTP 409, raised here as `PriceTooHigh`, instead of charging you more. Nothing is charged on a 409.
+- **Always name a country.** `prices(slug)` without a `country_id` returns only a few rows and leaves out most countries. That is why `cheapest()` asks for one.
 - **Refunds.** A short-term rental that never received an SMS can be cancelled, and the money goes back to your wallet. `wait_for_code` cancels for you when it times out, and `Timeout.refunded` is `True` only when the API confirmed the refund.
 - **Lost connection while renting.** If `rent()` raises `ConnectionFailed`, look at `rentals()` before you try again. The number may already be yours.
 - **How long a number lasts.** It varies by supplier. Read `expires_at` in the rental. For an account you'll log in to again, use a long-term number.

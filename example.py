@@ -1,26 +1,31 @@
-"""Get a code with the cheapest number in stock. This spends from your wallet.
+"""Get a code with the cheapest number in one country. This spends from your wallet.
 
 Usage:
-    python example.py --check        # reads your balance and WhatsApp prices, rents nothing
-    python example.py whatsapp       # rents a number and waits for the code
+    python example.py --check               # reads your balance and a price, rents nothing
+    python example.py --check telegram CA   # the same for another app and country
+    python example.py whatsapp GB           # rents a number and waits for the code
 """
 import os
 import sys
 
 from rentnumber import RentNumber, PriceTooHigh, Timeout
 
-arg = sys.argv[1] if len(sys.argv) > 1 else "--check"
-service = "whatsapp" if arg == "--check" else arg
+args = sys.argv[1:]
+check = not args or "--check" in args
+args = [a for a in args if a != "--check"]
+service = args[0] if args else "whatsapp"
 rn = RentNumber(api_key=os.environ["RENTNUMBER_API_KEY"])
 
 balance = rn.balance()
 print("Balance: %s %s" % (balance["currency"], balance["balance"]))
-row = rn.cheapest(service)
+country = rn.country(args[1] if len(args) > 1 else "GB")
+row = rn.cheapest(service, country["id"])
 if not row:
-    sys.exit("No stock for %s right now." % service)
-print("Cheapest %s number: %s, NGN %.2f" % (service, row["country_name"], row["final_price"]))
-if arg == "--check":
-    sys.exit("Check finished. Nothing was rented.")
+    sys.exit("No stock for %s in %s right now." % (service, country["name"]))
+print("Cheapest %s number in %s: NGN %.2f" % (service, country["name"], row["final_price"]))
+if check:
+    print("Check finished. Nothing was rented.")
+    sys.exit()
 
 try:
     rental = rn.rent(row["id"], max_price=row["final_price"])
