@@ -91,9 +91,20 @@ class ClientTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.rn.country("Atlantis")
 
-    def test_cheapest_needs_a_country(self):
-        with self.assertRaises(TypeError):
-            self.rn.cheapest("whatsapp")
+    def test_all_countries_follow_the_pages(self):
+        base = "/services/whatsapp/prices"
+        first = {"success": True, "data": [dict(ROW, id=1, final_price="450.00"), dict(ROW, id=2, final_price="500.00")],
+                 "limit": 2, "offset": 0, "has_more": True}
+        second = {"success": True, "data": [dict(ROW, id=3, final_price="90.00", country_id=9)],
+                  "limit": 2, "offset": 2, "has_more": False}
+        self.route("GET", base, (200, first))
+        self.route("GET", base + "?offset=2", (200, second))
+        self.assertEqual([r["id"] for r in self.rn.prices("whatsapp")], [1, 2, 3])
+        self.assertEqual(self.rn.cheapest("whatsapp")["id"], 3)
+
+    def test_empty_page_stops_the_paging(self):
+        self.route("GET", "/services/whatsapp/prices", (200, {"success": True, "data": [], "has_more": True}))
+        self.assertEqual(self.rn.prices("whatsapp"), [])
 
     def test_no_stock_in_a_country(self):
         self.route("GET", "/services/whatsapp/prices?country_id=1", (200, {"success": True, "data": []}))

@@ -58,7 +58,7 @@ except Timeout as e:
     print("No code arrived. Refunded:", e.refunded)
 ```
 
-The country can be an ISO code, a name or an `id` from `rn.countries()`. To see every option in one country, not only the cheapest:
+The country can be an ISO code, a name or an `id` from `rn.countries()`. Leave it out to compare every country. To see every option in one country, not only the cheapest:
 
 ```python
 uk = rn.country("GB")
@@ -76,7 +76,7 @@ for row in rn.prices("telegram", uk["id"]):
 | `services()`, `countries()` | `GET /services`, `GET /countries` |
 | `country(code_or_name)` | one entry from `GET /countries` |
 | `prices(slug, country_id=None)` | `GET /services/{slug}/prices` |
-| `cheapest(slug, country)` | the lowest of those prices in one country, skipping long-term and out-of-stock rows |
+| `cheapest(slug, country=None)` | the lowest of those prices, skipping long-term and out-of-stock rows |
 | `rent(pricing_id, max_price=None)` | `POST /rent` |
 | `rental(id)`, `rentals()` | `GET /rental/{id}`, `GET /rentals` |
 | `wait_for_code(id, timeout=300)` | polls `GET /rental/{id}` |
@@ -93,7 +93,8 @@ Account sign-up, starting a deposit and temporary email addresses are in the [AP
 ## Things worth knowing
 
 - **Prices are live.** A `pricing_id` isn't a locked quote. Pass `max_price` (in Naira) and the API refuses with HTTP 409, raised here as `PriceTooHigh`, instead of charging you more. Nothing is charged on a 409.
-- **Always name a country.** `prices(slug)` without a `country_id` returns only a few rows and leaves out most countries. That is why `cheapest()` asks for one.
+- **Naming a country is faster.** Without one, `prices()` and `cheapest()` go through every country, which can take several requests.
+- **What works without a key.** `services()`, `countries()` and `long_term_services()` do: `RentNumber().countries()`. Everything else needs your key.
 - **Refunds.** A short-term rental that never received an SMS can be cancelled, and the money goes back to your wallet. `wait_for_code` cancels for you when it times out, and `Timeout.refunded` is `True` only when the API confirmed the refund.
 - **Lost connection while renting.** If `rent()` raises `ConnectionFailed`, look at `rentals()` before you try again. The number may already be yours.
 - **How long a number lasts.** It varies by supplier. Read `expires_at` in the rental. For an account you'll log in to again, use a long-term number.

@@ -6,4 +6,4 @@ Only uses the Python standard library.
 from .client import RentNumber, RentNumberError, PriceTooHigh, ConnectionFailed, Timeout
 
 __all__ = ["RentNumber", "RentNumberError", "PriceTooHigh", "ConnectionFailed", "Timeout"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"

@@ -57,7 +57,7 @@ class RentNumber:
         params = {k: v for k, v in (params or {}).items() if v is not None}
         if params:
             url += "?" + urllib.parse.urlencode(params)
-        headers = {"Accept": "application/json", "User-Agent": "rentnumber-python/0.1"}
+        headers = {"Accept": "application/json", "User-Agent": "rentnumber-python/0.2"}
         if self.api_key:
             headers["X-API-KEY"] = self.api_key
         data = None
@@ -119,31 +119,40 @@ class RentNumber:
         raise ValueError("no country called %r" % code_or_name)
 
     def prices(self, service_slug, country_id=None):
-        """Price rows for a service. Each row's `id` is the pricing_id for rent().
+        """Every price row for a service. Each row's `id` is the pricing_id for rent().
 
-        Pass country_id. Without it the API returns only a few rows and leaves
-        out most countries, often the cheaper ones.
+        Without country_id you get all countries. The API sends long answers in
+        pages, and this follows them to the end, so naming a country is faster.
         """
         path = "/services/%s/prices" % urllib.parse.quote(service_slug)
-        rows = self._request("GET", path, {"country_id": country_id})["data"]
+        rows, offset = [], None
+        while True:
+            answer = self._request("GET", path, {"country_id": country_id, "offset": offset})
+            page = answer["data"]
+            rows += page
+            if not answer.get("has_more") or not page:
+                break
+            offset = len(rows)
         for row in rows:
             # final_price comes back as a decimal string, e.g. "450.00"
             row["final_price"] = float(row["final_price"])
         return rows
 
-    def cheapest(self, service_slug, country, in_stock=True):
-        """The lowest-priced row for a service in one country, or None.
+    def cheapest(self, service_slug, country=None, in_stock=True):
+        """The lowest-priced short-term row for a service, or None.
 
-        `country` is an ISO code ("GB"), a name or a numeric country id. It is
-        required because the API doesn't compare all countries in one call.
-        Long-term rows are skipped, and so are rows with stock 0 unless in_stock
-        is False. A stock of None means the supplier reports no figure, so those
-        rows stay in.
+        `country` is an ISO code ("GB"), a name or a numeric country id. Leave it
+        out to compare every country. Rows with stock 0 are skipped unless
+        in_stock is False. A stock of None means the supplier reports no figure,
+        so those rows stay in.
         """
-        country_id = country if isinstance(country, int) else self.country(country)["id"]
+        if country is None or isinstance(country, int):
+            country_id = country
+        else:
+            country_id = self.country(country)["id"]
         rows = [
             r for r in self.prices(service_slug, country_id)
-            if r.get("rental_type") != "long"  # the live API can leave rental_type out
+            if r.get("rental_type") != "long"
             and (not in_stock or r.get("stock") is None or r["stock"] > 0)
         ]
         return min(rows, key=lambda r: r["final_price"]) if rows else None
